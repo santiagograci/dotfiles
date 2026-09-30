@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+# devops-doctor — Verifica el entorno DevOps & Azure Senior
+# Uso: devops-doctor
+
+GREEN='\033[0;32m'
+RED='\033[0;31m'
+YELLOW='\033[1;33m'
+BLUE='\033[1;34m'
+CYAN='\033[0;36m'
+NC='\033[0m'
+
+OK=0
+FAIL=0
+WARN=0
+
+ok()   { printf "  ${GREEN}✅${NC} %-16s ${CYAN}%s${NC}\n" "$1" "${2:-}"; OK=$((OK+1)); }
+fail() { printf "  ${RED}❌${NC} %-16s ${RED}%s${NC}\n" "$1" "${2:-FALTA}"; FAIL=$((FAIL+1)); }
+warn() { printf "  ${YELLOW}⚠️${NC}  %-16s ${YELLOW}%s${NC}\n" "$1" "${2:-}"; WARN=$((WARN+1)); }
+hdr()  { printf "\n${BLUE}══ %s ══${NC}\n" "$1"; }
+
+check() {
+  local bin="$1" cmd="$2" name="${3:-$1}"
+  if command -v "$bin" >/dev/null 2>&1; then
+    local v; v=$(eval "$cmd" 2>&1 | head -n1 | sed 's/  */ /g' | cut -c1-45)
+    ok "$name" "$v"
+  else
+    fail "$name"
+  fi
+}
+
+clear
+printf "${BLUE}"
+cat <<'BANNER'
+╔══════════════════════════════════════════════════════════════╗
+║   DEVOPS DOCTOR — Verificación de entorno                    ║
+║   DevOps & Azure Senior Engineer · WSL2 Ubuntu               ║
+╚══════════════════════════════════════════════════════════════╝
+BANNER
+printf "${NC}"
+printf "  ${CYAN}Fecha:${NC}    %s\n" "$(date '+%Y-%m-%d %H:%M:%S')"
+printf "  ${CYAN}Usuario:${NC}  %s@%s\n" "$USER" "$(hostname)"
+printf "  ${CYAN}Shell:${NC}    %s\n" "$SHELL"
+printf "  ${CYAN}Kernel:${NC}   %s\n" "$(uname -r)"
+
+hdr "FASE 1 — Terminal y Shell profesional"
+[ "$SHELL" = "$(command -v zsh)" ] && ok "Zsh (default)" "$(zsh --version | cut -d' ' -f1-2)" || fail "Zsh" "no es shell por defecto"
+[ -d "$HOME/.oh-my-zsh" ] && ok "Oh My Zsh" || fail "Oh My Zsh"
+for p in zsh-autosuggestions zsh-syntax-highlighting zsh-completions; do
+  [ -d "$HOME/.oh-my-zsh/custom/plugins/$p" ] && ok "$p" || fail "$p"
+done
+check starship "starship --version" "Starship"
+check fzf "fzf --version" "fzf"
+check rg "rg --version" "ripgrep"
+check bat "bat --version" "bat"
+check eza "eza --version" "eza"
+check zoxide "zoxide --version" "zoxide"
+check tmux "tmux -V" "tmux"
+check direnv "direnv version" "direnv"
+
+hdr "FASE 2 — Git y SSH"
+check git "git --version" "Git"
+GIT_NAME=$(git config --global user.name 2>/dev/null)
+GIT_EMAIL=$(git config --global user.email 2>/dev/null)
+[ -n "$GIT_NAME" ] && ok "Git user.name" "$GIT_NAME" || fail "Git user.name"
+[ -n "$GIT_EMAIL" ] && ok "Git user.email" "$GIT_EMAIL" || fail "Git user.email"
+ALIAS_COUNT=$(git config --global --get-regexp '^alias\.' 2>/dev/null | wc -l)
+[ "$ALIAS_COUNT" -ge 5 ] && ok "Git aliases" "$ALIAS_COUNT configurados" || warn "Git aliases" "$ALIAS_COUNT"
+[ -f "$HOME/.ssh/id_ed25519" ] && ok "SSH ed25519" "(GitHub)" || fail "SSH ed25519"
+[ -f "$HOME/.ssh/id_rsa_azure" ] && ok "SSH RSA" "(Azure)" || fail "SSH RSA"
+[ -f "$HOME/.ssh/config" ] && ok "SSH config" || fail "SSH config"
+
+hdr "FASE 3 — Azure CLI"
+check az "az version --query '\"azure-cli\"' -o tsv 2>/dev/null" "Azure CLI"
+check azd "azd version" "azd"
+check kubelogin "kubelogin --version | head -1" "kubelogin"
+check kubectx "kubectx --help | head -1" "kubectx"
+check kubens "kubens --help | head -1" "kubens"
+if az account show >/dev/null 2>&1; then
+  SUB=$(az account show --query "name" -o tsv 2>/dev/null)
+  ok "Azure login" "$SUB"
+else
+  warn "Azure login" "no autenticado"
+fi
+
+hdr "FASE 4 — Infrastructure as Code"
+check terraform "terraform -version | head -1" "Terraform"
+check tfenv "tfenv --version" "tfenv"
+check terragrunt "terragrunt --version" "Terragrunt"
+check tflint "tflint --version" "tflint"
+check checkov "checkov --version" "checkov"
+check trivy "trivy --version" "Trivy"
+check packer "packer -version" "Packer"
+check ansible "ansible --version | head -1" "Ansible"
+check ansible-lint "ansible-lint --version | head -1" "ansible-lint"
+
+hdr "FASE 5 — Contenedores y Kubernetes"
+check docker "docker --version" "Docker"
+check docker "docker compose version" "Compose"
+check kubectl "kubectl version --client 2>/dev/null | head -1" "kubectl"
+check helm "helm version --short" "Helm"
+check k9s "k9s version -s | head -1" "k9s"
+check kind "kind version" "kind"
+check minikube "minikube version --short" "minikube"
+check kustomize "kustomize version" "kustomize"
+check hadolint "hadolint --version" "Hadolint"
+systemctl is-active --quiet docker && ok "Docker daemon" "running" || fail "Docker daemon"
+
+hdr "FASE 6 — Lenguajes y SDKs"
+check python3 "python3 --version" "Python"
+check pipx "pipx --version" "pipx"
+check poetry "poetry --version" "Poetry"
+check uv "uv --version" "uv"
+check node "node --version" "Node.js"
+check npm "npm --version" "npm"
+check pnpm "pnpm --version" "pnpm"
+check go "go version" "Go"
+check dotnet "dotnet --version" "dotnet"
+check func "func --version" "Azure Functions"
+
+hdr "FASE 7 — VS Code y extensiones"
+check code "code --version | head -1" "VS Code"
+if command -v code >/dev/null 2>&1; then
+  EXT_COUNT=$(code --list-extensions 2>/dev/null | wc -l)
+  [ "$EXT_COUNT" -ge 30 ] && ok "Extensiones" "$EXT_COUNT instaladas" || warn "Extensiones" "$EXT_COUNT"
+fi
+[ -f "$HOME/.vscode-server/data/Machine/settings.json" ] && ok "settings.json" || warn "settings.json" "no existe"
+
+hdr "RESUMEN FINAL"
+TOTAL=$((OK+FAIL+WARN))
+printf "\n  ${GREEN}✅ OK:${NC}      %d/%d\n" "$OK" "$TOTAL"
+printf "  ${YELLOW}⚠️  WARN:${NC}    %d\n" "$WARN"
+printf "  ${RED}❌ FALLA:${NC}   %d\n" "$FAIL"
+
+if [ "$FAIL" -eq 0 ]; then
+  printf "\n  ${GREEN}🎉 ¡Entorno DevOps & Azure Senior operativo!${NC}\n"
+  exit 0
+else
+  printf "\n  ${RED}❌ Hay %d fallos — revisa la instalación.${NC}\n" "$FAIL"
+  exit 1
+fi

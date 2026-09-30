@@ -1,0 +1,23 @@
+# ── Secretos (NUNCA subir) ──
+.azure/
+.azure-terraform-env
+sp-terraform-devops.json
+*.pem
+*.key
+id_ed25519
+id_rsa*
+*.token
+.env
+.env.*
+secrets/
+
+# ── Sistema ──
+.DS_Store
+Thumbs.db
+
+# ── Temporales ──
+*.swp
+*.swo
+*~
+*.bak
+*.log
